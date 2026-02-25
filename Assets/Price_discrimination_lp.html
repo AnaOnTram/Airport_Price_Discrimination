@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Pricing Feasible Region - Linear Programming</title>
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #eceff1; color: #37474f; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Layout */
+        #header { background: #263238; color: white; padding: 20px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.2); flex-shrink: 0; }
+        #header h1 { margin: 0; font-size: 24px; }
+        #header p { margin: 5px 0 0; opacity: 0.8; font-size: 14px; }
+
+        #main-container { display: flex; flex: 1; flex-direction: column; overflow: hidden; }
+        
+        /* Graph Area - Centered with Auto Margins */
+        #graph-container { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; background: #fdfdfd; padding: 20px; overflow: hidden; }
+        canvas { background: white; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border-radius: 4px; cursor: crosshair; margin: auto; }
+
+        /* Tooltip with Auto-Repositioning */
+        #tooltip {
+            position: absolute;
+            background: rgba(38, 50, 56, 0.95);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 6px;
+            pointer-events: none;
+            font-size: 13px;
+            z-index: 1000;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            white-space: nowrap;
+            transition: opacity 0.1s;
+        }
+
+        /* Status Panel - Moved to Bottom Flow to prevent blockage */
+        #status-panel { 
+            display: flex; 
+            gap: 20px; 
+            padding: 20px 40px; 
+            background: white; 
+            border-top: 1px solid #cfd8dc;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            flex-shrink: 0;
+        }
+        .status-card { background: #f8f9fa; padding: 12px 20px; border-radius: 8px; border: 1px solid #eceff1; flex: 1; }
+        .status-card h4 { margin: 0 0 5px 0; font-size: 12px; color: #78909c; text-transform: uppercase; letter-spacing: 0.5px; }
+        .status-value { font-size: 16px; font-weight: bold; color: #263238; }
+
+        .feasible-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; margin-top: 5px; }
+        .status-success { background: #e8f5e9; color: #2e7d32; }
+        .status-fail { background: #ffebee; color: #c62828; }
+
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <h1>Linear Programming: Pricing Feasible Region</h1>
+        <p>Hover over the graph to explore feasible and infeasible pricing points (P1, P2)</p>
+    </div>
+
+    <div id="main-container">
+        <div id="graph-container">
+            <canvas id="lp-graph"></canvas>
+            <div id="tooltip"></div>
+        </div>
+        
+        <div id="status-panel">
+            <div class="status-card">
+                <h4>Current Prices</h4>
+                <div id="price-text" class="status-value">P1: $---, P2: $---</div>
+                <div id="feasible-badge" class="feasible-badge">---</div>
+            </div>
+            <div class="status-card">
+                <h4>Market Outcome</h4>
+                <div id="outcome-text" class="status-value" style="font-size: 14px;">---</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('lp-graph');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        
+        const padding = 60;
+        const maxVal = 600;
+
+        let p1 = 340;
+        let p2 = 150;
+
+        // Auto-Margin sizing for the canvas content
+        function resize() {
+            const container = document.getElementById('graph-container');
+            const availableWidth = container.clientWidth - 40;
+            const availableHeight = container.clientHeight - 40;
+            const size = Math.min(availableWidth, availableHeight);
+            
+            canvas.width = size;
+            canvas.height = size;
+            draw();
+        }
+
+        function toScreenX(val) {
+            return padding + (val / maxVal) * (canvas.width - 2 * padding);
+        }
+
+        function toScreenY(val) {
+            return canvas.height - padding - (val / maxVal) * (canvas.height - 2 * padding);
+        }
+
+        function fromScreenX(x) {
+            return ((x - padding) / (canvas.width - 2 * padding)) * maxVal;
+        }
+
+        function fromScreenY(y) {
+            return ((canvas.height - padding - y) / (canvas.height - 2 * padding)) * maxVal;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Grid
+            ctx.strokeStyle = '#eee';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= maxVal; i += 100) {
+                ctx.beginPath();
+                ctx.moveTo(toScreenX(i), toScreenY(0));
+                ctx.lineTo(toScreenX(i), toScreenY(maxVal));
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(toScreenX(0), toScreenY(i));
+                ctx.lineTo(toScreenX(maxVal), toScreenY(i));
+                ctx.stroke();
+
+                ctx.fillStyle = '#999';
+                ctx.font = '10px Arial';
+                ctx.fillText(i, toScreenX(i) - 10, toScreenY(0) + 20);
+                ctx.fillText(i, toScreenX(0) - 30, toScreenY(i) + 5);
+            }
+
+            // Axes
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(0), toScreenY(maxVal));
+            ctx.lineTo(toScreenX(0), toScreenY(0));
+            ctx.lineTo(toScreenX(maxVal), toScreenY(0));
+            ctx.stroke();
+
+            // Axis Labels
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 12px Arial';
+            ctx.fillText('Price Terminal 2 (P2)', toScreenX(maxVal/2) - 60, toScreenY(0) + 45);
+            ctx.save();
+            ctx.translate(toScreenX(0) - 45, toScreenY(maxVal/2) + 60);
+            ctx.rotate(-Math.PI/2);
+            ctx.fillText('Price Terminal 1 (P1)', 0, 0);
+            ctx.restore();
+
+            // --- Draw Constraints ---
+            const vertices = [
+                {p2: 0, p1: 100},
+                {p2: 0, p1: 200},
+                {p2: 150, p1: 350},
+                {p2: 150, p1: 250}
+            ];
+
+            // Fill Feasible Region
+            ctx.fillStyle = 'rgba(76, 175, 80, 0.2)';
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(vertices[0].p2), toScreenY(vertices[0].p1));
+            for(let i=1; i<vertices.length; i++) {
+                ctx.lineTo(toScreenX(vertices[i].p2), toScreenY(vertices[i].p1));
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#4caf50';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Constraint Lines
+            function drawLine(p2_start, p1_start, p2_end, p1_end, color) {
+                ctx.strokeStyle = color;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(toScreenX(p2_start), toScreenY(p1_start));
+                ctx.lineTo(toScreenX(p2_end), toScreenY(p1_end));
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            drawLine(150, 0, 150, 600, '#f44336'); // P2 = 150
+            drawLine(0, 100, 500, 600, '#2196f3'); // P1 = P2 + 100
+            drawLine(0, 200, 400, 600, '#ff9800'); // P1 = P2 + 200
+            drawLine(0, 500, 600, 500, '#9c27b0'); // P1 = 500
+
+            // Current Point
+            const isFeasible = checkFeasible();
+            ctx.fillStyle = isFeasible ? '#4caf50' : '#f44336';
+            ctx.beginPath();
+            ctx.arc(toScreenX(p2), toScreenY(p1), 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Connecting lines to axes
+            ctx.setLineDash([2, 2]);
+            ctx.strokeStyle = '#bbb';
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(p2), toScreenY(p1));
+            ctx.lineTo(toScreenX(p2), toScreenY(0));
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(p2), toScreenY(p1));
+            ctx.lineTo(toScreenX(0), toScreenY(p1));
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function checkFeasible() {
+            const c1 = p2 <= 150; // Budget IR
+            const c2 = (p1 - p2) >= 100; // Budget IC
+            const c3 = (p1 - p2) <= 200; // Business IC
+            const c4 = p1 <= 500; // Business IR (T1)
+            const c5 = p2 <= 300; // Business IR (T2)
+
+            const isFeasible = c1 && c2 && c3 && c4;
+            
+            const badge = document.getElementById('feasible-badge');
+            const priceText = document.getElementById('price-text');
+            const outcome = document.getElementById('outcome-text');
+
+            priceText.textContent = `P1: $${Math.round(p1)}, P2: $${Math.round(p2)}`;
+
+            if (isFeasible) {
+                badge.textContent = 'FEASIBLE';
+                badge.className = 'feasible-badge status-success';
+                outcome.textContent = 'Optimal Segmentation: Business at T1, Budget at T2.';
+            } else {
+                badge.textContent = 'INFEASIBLE';
+                badge.className = 'feasible-badge status-fail';
+                
+                if (p1 < 0 || p2 < 0) {
+                    outcome.textContent = 'Prices cannot be negative.';
+                } else if (!c4 && !c5) {
+                    outcome.textContent = 'All passengers exit market (Prices > WTP).';
+                } else if (!c4) {
+                    outcome.textContent = 'Business travelers priced out of T1 (Downgrade to T2).';
+                } else if (!c5) {
+                    // This case is rare given P1 > P2 usually, but if P2 > 300 and P1 <= 500
+                    outcome.textContent = 'Business travelers exit T2, Budget travelers exit market.';
+                } else if (!c1) {
+                    outcome.textContent = 'Budget travelers priced out of market.';
+                } else if (!c2) {
+                    outcome.textContent = 'Budget travelers upgrade to T1 (Low Revenue).';
+                } else if (!c3) {
+                    outcome.textContent = 'Business travelers downgrade to T2 (Cannibalization).';
+                } else {
+                    outcome.textContent = 'Constraints violated.';
+                }
+            }
+
+            return isFeasible;
+        }
+
+        // Smart Tooltip positioning with "auto-margin" logic
+        function updateTooltip(e) {
+            tooltip.style.display = 'block';
+            const isFeasible = checkFeasible();
+            tooltip.innerHTML = `P1: $${Math.round(p1)}, P2: $${Math.round(p2)}<br><span style="font-size:10px; opacity:0.7; color:${isFeasible ? '#4caf50' : '#ff5252'}">Click to view 3D Demo</span>`;
+            
+            const gap = 15;
+            let x = e.clientX + gap;
+            let y = e.clientY + gap;
+            
+            const tooltipRect = tooltip.getBoundingClientRect();
+            
+            // Auto flip if near right edge
+            if (x + tooltipRect.width > window.innerWidth - gap) {
+                x = e.clientX - tooltipRect.width - gap;
+            }
+            
+            // Auto flip if near bottom edge
+            if (y + tooltipRect.height > window.innerHeight - gap) {
+                y = e.clientY - tooltipRect.height - gap;
+            }
+            
+            tooltip.style.left = `${x}px`;
+            tooltip.style.top = `${y}px`;
+        }
+
+        canvas.addEventListener('click', () => {
+            const c1 = p2 <= 150;
+            const c2 = (p1 - p2) >= 100;
+            const c3 = (p1 - p2) <= 200;
+            const c4 = p1 <= 500;
+            const c5 = p2 <= 300;
+
+            if (c1 && c2 && c3 && c4) {
+                window.location.href = 'Price_discrimination_success.html';
+            } else if (!c4 && !c5) {
+                window.location.href = 'Price_discrimination_all_out.html';
+            } else if (!c1) {
+                window.location.href = 'Price_discrimination_budget_out.html';
+            } else if (!c4) {
+                window.location.href = 'Price_discrimination_business_out.html';
+            } else if (!c2) {
+                window.location.href = 'Price_discrimination_budget_upgrade.html';
+            } else if (!c3) {
+                window.location.href = 'Price_discrimination_cannibalization.html';
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const hoveredP2 = fromScreenX(mouseX);
+            const hoveredP1 = fromScreenY(mouseY);
+
+            if (hoveredP2 >= 0 && hoveredP2 <= maxVal && hoveredP1 >= 0 && hoveredP1 <= maxVal) {
+                p1 = hoveredP1;
+                p2 = hoveredP2;
+                updateTooltip(e);
+                draw();
+            } else {
+                tooltip.style.display = 'none';
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            tooltip.style.display = 'none';
+        });
+
+        window.addEventListener('resize', resize);
+        
+        // Initial setup
+        resize();
+
+    </script>
+</body>
+</html>

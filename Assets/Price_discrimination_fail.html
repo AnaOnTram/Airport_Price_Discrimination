@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Price Discrimination Failure - Visualization</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #d7ccc8; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; position: absolute; top: 0; left: 0; z-index: 1; }
+        
+        /* UI Overlays Layer */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10; }
+        
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+            padding: 15px 20px;
+            pointer-events: auto;
+        }
+
+        /* Top Bar - Formula & Title */
+        #top-bar {
+            position: absolute; top: 0; left: 0; width: 100%;
+            background: rgba(192, 57, 43, 0.95); color: white;
+            text-align: center; padding: 15px 0;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            pointer-events: auto;
+        }
+        #top-bar h2 { margin: 0 0 5px 0; font-size: 20px; letter-spacing: 1px; }
+        #top-bar .formula { font-size: 16px; font-weight: bold; color: #f1c40f; }
+
+        /* Legend (Bottom Left) */
+        #legend { position: absolute; bottom: 20px; left: 20px; width: 260px; }
+        #legend h3 { margin: 0 0 10px 0; font-size: 16px; border-bottom: 2px solid #eee; padding-bottom: 5px; color: #333;}
+        .legend-item { margin-bottom: 12px; font-size: 13px; line-height: 1.4; color: #555; }
+        .legend-title { font-size: 14px; font-weight: bold; }
+        .bus-color { color: #1565c0; }
+        .bud-color { color: #2e7d32; }
+
+        /* Math / Result Panel (Bottom Right) */
+        #math-panel { position: absolute; bottom: 20px; right: 20px; width: 340px; }
+        #result-title { margin: 0 0 10px 0; font-size: 16px; text-align: center; padding: 5px; border-radius: 4px; }
+        .math-row { background: #f8f9fa; border-radius: 6px; padding: 10px; margin-bottom: 10px; font-size: 13px; }
+        .math-row strong { display: block; margin-bottom: 5px; font-size: 14px; }
+        .highlight { font-weight: bold; color: #d35400; font-size: 14px;}
+        #desc-text { font-size: 13px; text-align: center; color: #444; margin-top: 10px; font-weight: 500;}
+
+        /* Floating 3D Labels (Over Terminals) */
+        .floating-label {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8); color: white;
+            padding: 10px 15px; border-radius: 8px;
+            font-size: 14px; font-weight: bold;
+            transform: translate(-50%, -100%);
+            pointer-events: none; text-align: center;
+            border: 2px solid rgba(255,255,255,0.2);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            transition: all 0.2s;
+        }
+        .price-tag { display: block; margin-top: 5px; font-size: 18px; padding: 4px 8px; border-radius: 4px; }
+        #price-t1 { background: #0288d1; color: white; }
+        #price-t2 { background: #e65100; color: white; }
+
+    </style>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <!-- 3D Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- UI Overlay Layer -->
+    <div id="ui-layer">
+        
+        <!-- Top Formula Bar -->
+        <div id="top-bar">
+            <h2>Second-Degree Price Discrimination: FAILURE</h2>
+            <div class="formula">Mathematical Rule: Consumer Surplus = Willingness To Pay (WTP) - Price</div>
+        </div>
+
+        <!-- Floating Labels -->
+        <div id="label-t1" class="floating-label">
+            Terminal 1 <span style="color:#81d4fa">(Premium)</span>
+            <span id="price-t1" class="price-tag">$---</span>
+        </div>
+        <div id="label-t2" class="floating-label">
+            Terminal 2 <span style="color:#ffcc80">(Basic)</span>
+            <span id="price-t2" class="price-tag">$---</span>
+        </div>
+
+        <!-- Legend (Bottom Left) -->
+        <div id="legend" class="panel">
+            <h3>Customer Types & WTP</h3>
+            <div class="legend-item">
+                <span class="legend-title bus-color">🟦 Business / High-End</span><br>
+                <b>WTP Terminal 1:</b> $500<br>
+                <b>WTP Terminal 2:</b> $300
+            </div>
+            <div class="legend-item">
+                <span class="legend-title bud-color">🟩 Leisure / Budget</span><br>
+                <b>WTP Terminal 1:</b> $250<br>
+                <b>WTP Terminal 2:</b> $150
+            </div>
+        </div>
+
+        <!-- Math & Results (Bottom Right) -->
+        <div id="math-panel" class="panel">
+            <h3 id="result-title">Result</h3>
+            
+            <div class="math-row">
+                <strong class="bus-color">Business Surplus Math:</strong>
+                T1: 500 - <span class="ui-p1"></span> = <span id="bus-surplus-1"></span><br>
+                T2: 300 - <span class="ui-p2"></span> = <span id="bus-surplus-2"></span><br>
+                <div style="margin-top:4px;">➔ Chooses <span id="bus-choice" class="highlight"></span></div>
+            </div>
+
+            <div class="math-row">
+                <strong class="bud-color">Budget Surplus Math:</strong>
+                T1: 250 - <span class="ui-p1"></span> = <span id="bud-surplus-1"></span><br>
+                T2: 150 - <span class="ui-p2"></span> = <span id="bud-surplus-2"></span><br>
+                <div style="margin-top:4px;">➔ Chooses <span id="bud-choice" class="highlight"></span></div>
+            </div>
+
+            <div id="desc-text"></div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- DATA & LOGIC ---
+        const data = {
+            prices: { t1: 450, t2: 150 },
+            businessSurplus: { t1: 50, t2: 150 },
+            budgetSurplus: { t1: -200, t2: 0 },
+            busChoice: 'Terminal 2',
+            budChoice: 'Terminal 2',
+            title: 'FAILURE (Cannibalization)',
+            desc: 'T1 price is too high. Business travelers get more surplus downgrading to T2. Segmentation fails.',
+            titleBg: '#ffebee', titleColor: '#c0392b'
+        };
+
+        // --- UI UPDATER ---
+        function updateUI() {
+            // 3D Floating Price Tags
+            document.getElementById('price-t1').textContent = `$${data.prices.t1}`;
+            document.getElementById('price-t2').textContent = `$${data.prices.t2}`;
+
+            // Sync Prices to Math Panel
+            document.querySelectorAll('.ui-p1').forEach(el => el.textContent = data.prices.t1);
+            document.querySelectorAll('.ui-p2').forEach(el => el.textContent = data.prices.t2);
+
+            // Business Math
+            document.getElementById('bus-surplus-1').textContent = data.businessSurplus.t1;
+            document.getElementById('bus-surplus-2').textContent = data.businessSurplus.t2;
+            document.getElementById('bus-choice').textContent = data.busChoice;
+            
+            // Highlight winning business surplus
+            document.getElementById('bus-surplus-1').style.fontWeight = data.busChoice === 'Terminal 1' ? 'bold' : 'normal';
+            document.getElementById('bus-surplus-1').style.color = data.busChoice === 'Terminal 1' ? '#2e7d32' : '#555';
+            document.getElementById('bus-surplus-2').style.fontWeight = data.busChoice === 'Terminal 2' ? 'bold' : 'normal';
+            document.getElementById('bus-surplus-2').style.color = data.busChoice === 'Terminal 2' ? '#2e7d32' : '#555';
+
+            // Budget Math
+            document.getElementById('bud-surplus-1').textContent = data.budgetSurplus.t1 < 0 ? '<0' : data.budgetSurplus.t1;
+            document.getElementById('bud-surplus-2').textContent = data.budgetSurplus.t2;
+            document.getElementById('bud-choice').textContent = data.budChoice;
+
+            // Result Description
+            const titleEl = document.getElementById('result-title');
+            titleEl.textContent = data.title;
+            titleEl.style.backgroundColor = data.titleBg;
+            titleEl.style.color = data.titleColor;
+            document.getElementById('desc-text').textContent = data.desc;
+        }
+
+        // --- THREE.JS SETUP ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); // Sky blue
+        scene.fog = new THREE.Fog(0x87CEEB, 40, 150);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 45, 65);
+        camera.lookAt(0, 0, -5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+        dirLight.position.set(20, 50, 30);
+        dirLight.castShadow = true;
+        dirLight.shadow.camera.left = -40;
+        dirLight.shadow.camera.right = 40;
+        dirLight.shadow.camera.top = 40;
+        dirLight.shadow.camera.bottom = -40;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        // Ground Floor
+        const groundGeo = new THREE.PlaneGeometry(200, 150);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x81c784, roughness: 1.0 }); // Grass green
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.1;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Concrete Apron
+        const apronGeo = new THREE.PlaneGeometry(100, 50);
+        const apronMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e, roughness: 0.8 });
+        const apron = new THREE.Mesh(apronGeo, apronMat);
+        apron.rotation.x = -Math.PI / 2;
+        apron.position.set(0, 0, 0);
+        apron.receiveShadow = true;
+        scene.add(apron);
+
+        // --- ADDING RUNWAY (Far Background) ---
+        const runwayGroup = new THREE.Group();
+        runwayGroup.position.set(0, 0.1, -35); // Far background
+        scene.add(runwayGroup);
+
+        const runwayGeo = new THREE.PlaneGeometry(200, 12);
+        const runwayMat = new THREE.MeshStandardMaterial({ color: 0x212121, roughness: 0.9 });
+        const runwayMesh = new THREE.Mesh(runwayGeo, runwayMat);
+        runwayMesh.rotation.x = -Math.PI / 2;
+        runwayMesh.receiveShadow = true;
+        runwayGroup.add(runwayMesh);
+
+        // Runway Dashes
+        for(let i = -90; i <= 90; i += 12) {
+            const dash = new THREE.Mesh(
+                new THREE.PlaneGeometry(6, 0.6),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            dash.rotation.x = -Math.PI / 2;
+            dash.position.set(i, 0.1, 0);
+            runwayGroup.add(dash);
+        }
+
+        // Animated Airplane on Runway
+        const planeGroup = new THREE.Group();
+        // Fuselage
+        const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 12, 16), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        fuselage.rotation.z = Math.PI / 2;
+        fuselage.position.y = 2;
+        fuselage.castShadow = true;
+        planeGroup.add(fuselage);
+        // Wings
+        const wings = new THREE.Mesh(new THREE.BoxGeometry(4, 0.5, 14), new THREE.MeshStandardMaterial({ color: 0xe0e0e0 }));
+        wings.position.set(1, 2, 0);
+        wings.castShadow = true;
+        planeGroup.add(wings);
+        // Tail
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 0.5), new THREE.MeshStandardMaterial({ color: 0xb71c1c }));
+        tail.position.set(-5, 4, 0);
+        planeGroup.add(tail);
+
+        planeGroup.position.set(-80, 0, -35);
+        scene.add(planeGroup);
+
+        // --- TERMINALS ---
+        // Terminal 1 (Premium)
+        const t1Group = new THREE.Group();
+        const t1Geo = new THREE.BoxGeometry(16, 22, 16);
+        const t1Mat = new THREE.MeshStandardMaterial({ color: 0x0288d1, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.9 });
+        const t1 = new THREE.Mesh(t1Geo, t1Mat);
+        t1.position.y = 11;
+        t1.castShadow = true;
+        t1Group.add(t1);
+        t1Group.position.set(-22, 0, -5);
+        scene.add(t1Group);
+
+        // Terminal 2 (Basic)
+        const t2Group = new THREE.Group();
+        const t2Geo = new THREE.BoxGeometry(18, 10, 14);
+        const t2Mat = new THREE.MeshStandardMaterial({ color: 0xe65100, roughness: 0.8, metalness: 0.1 });
+        const t2 = new THREE.Mesh(t2Geo, t2Mat);
+        t2.position.y = 5;
+        t2.castShadow = true;
+        t2Group.add(t2);
+        t2Group.position.set(22, 0, -5);
+        scene.add(t2Group);
+
+        // Pathways
+        function createPath(x, color) {
+            const path = new THREE.Mesh(
+                new THREE.PlaneGeometry(8, 45),
+                new THREE.MeshStandardMaterial({ color: color })
+            );
+            path.rotation.x = -Math.PI / 2;
+            path.position.set(x, 0.2, 15);
+            path.receiveShadow = true;
+            scene.add(path);
+        }
+        createPath(-22, 0xb3e5fc); // Path to T1
+        createPath(22, 0xffe0b2);  // Path to T2
+
+        // --- PASSENGER GENERATION ---
+        const passengers = [];
+        const SPAWN_POINT = new THREE.Vector3(0, 0, 40);
+        const T1_TARGET = new THREE.Vector3(-22, 0, 3);
+        const T2_TARGET = new THREE.Vector3(22, 0, 3);
+
+        function createPassenger(type) {
+            const group = new THREE.Group();
+            
+            if (type === 'business') {
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.5), new THREE.MeshStandardMaterial({ color: 0x1565c0 }));
+                body.position.y = 1.25;
+                body.castShadow = true;
+                group.add(body);
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshStandardMaterial({ color: 0xffccbc }));
+                head.position.y = 3.0;
+                group.add(head);
+            } else {
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 2.0), new THREE.MeshStandardMaterial({ color: 0x4caf50 }));
+                body.position.y = 1.0;
+                body.castShadow = true;
+                group.add(body);
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.45), new THREE.MeshStandardMaterial({ color: 0xffccbc }));
+                head.position.y = 2.45;
+                group.add(head);
+            }
+
+            // Both types choose T2 in Fail scenario
+            let target = T2_TARGET;
+
+            group.position.copy(SPAWN_POINT);
+            group.position.x += (Math.random() - 0.5) * 10;
+            
+            const finalTarget = target.clone();
+            finalTarget.x += (Math.random() - 0.5) * 6;
+            finalTarget.z += (Math.random() - 0.5) * 3;
+
+            scene.add(group);
+            passengers.push({ mesh: group, target: finalTarget, speed: 0.18 + Math.random() * 0.05 });
+        }
+
+        let spawnTimer = 0;
+
+        // --- LABEL TRACKING ---
+        function updateLabels() {
+            // Track T1
+            const t1Pos = t1Group.position.clone();
+            t1Pos.y += 24; // Hover above building
+            t1Pos.project(camera);
+            const labelT1 = document.getElementById('label-t1');
+            labelT1.style.left = `${(t1Pos.x * 0.5 + 0.5) * window.innerWidth}px`;
+            labelT1.style.top = `${(-t1Pos.y * 0.5 + 0.5) * window.innerHeight}px`;
+
+            // Track T2
+            const t2Pos = t2Group.position.clone();
+            t2Pos.y += 12; // Hover above building
+            t2Pos.project(camera);
+            const labelT2 = document.getElementById('label-t2');
+            labelT2.style.left = `${(t2Pos.x * 0.5 + 0.5) * window.innerWidth}px`;
+            labelT2.style.top = `${(-t2Pos.y * 0.5 + 0.5) * window.innerHeight}px`;
+        }
+
+        // --- ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Spawner
+            spawnTimer++;
+            if (spawnTimer > 45) {
+                createPassenger(Math.random() > 0.5 ? 'business' : 'budget');
+                spawnTimer = 0;
+            }
+
+            // Move Passengers
+            for (let i = passengers.length - 1; i >= 0; i--) {
+                const p = passengers[i];
+                const direction = new THREE.Vector3().subVectors(p.target, p.mesh.position);
+                const distance = direction.length();
+
+                if (distance < 0.5) {
+                    p.mesh.scale.multiplyScalar(0.9);
+                    if (p.mesh.scale.x < 0.1) {
+                        scene.remove(p.mesh);
+                        passengers.splice(i, 1);
+                    }
+                } else {
+                    direction.normalize();
+                    p.mesh.position.add(direction.multiplyScalar(p.speed));
+                    const lookTarget = p.target.clone();
+                    lookTarget.y = p.mesh.position.y;
+                    p.mesh.lookAt(lookTarget);
+                }
+            }
+
+            // Animate Airplane on Runway
+            planeGroup.position.x += 0.4;
+            if (planeGroup.position.x > 100) {
+                planeGroup.position.x = -100; // Reset airplane to start of runway
+            }
+
+            updateLabels();
+            renderer.render(scene, camera);
+        }
+
+        // Handle Resizing
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Init
+        updateUI();
+        animate();
+    </script>
+</body>
+</html>
