@@ -11,5 +11,5 @@ Assumption for WTP can be found in following table
 | **Terminal 2** | 300                | 150             |
 
 A linear programming model was constructed as
-<img src='Assets/feasible.png', width=75%>
+<img src='Assets/feasible.png' width=75%>
 A interactive page can be found [here](https://anaontram.github.io/Airport_Price_Discrimination/Assets/Price_discrimination_lp.html).
